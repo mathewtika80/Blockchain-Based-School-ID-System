@@ -5,6 +5,10 @@
 (define-constant ERR_INVALID_AGE (err u103))
 (define-constant ERR_INVALID_STATUS (err u104))
 
+(define-constant ERR_ATTENDANCE_EXISTS (err u105))
+(define-constant ERR_ATTENDANCE_NOT_FOUND (err u106))
+(define-constant ERR_INVALID_DATE (err u107))
+
 (define-data-var admin principal tx-sender)
 (define-data-var next-student-id uint u1)
 
@@ -179,3 +183,83 @@
     false
   )
 )
+
+
+(define-map attendance-records
+  { student-id: uint, date: uint }
+  { present: bool, recorded-block: uint, notes: (string-ascii 100) }
+)
+
+(define-map attendance-stats
+  { student-id: uint }
+  { total-days: uint, present-days: uint, last-updated: uint }
+)
+
+(define-read-only (get-attendance (student-id uint) (date uint))
+  (map-get? attendance-records { student-id: student-id, date: date })
+)
+
+(define-read-only (get-attendance-stats (student-id uint))
+  (map-get? attendance-stats { student-id: student-id })
+)
+
+(define-read-only (calculate-attendance-rate (student-id uint))
+  (match (get-attendance-stats student-id)
+    stats 
+      (let ((total (get total-days stats)) (present (get present-days stats)))
+        (if (> total u0)
+          (ok (/ (* present u100) total))
+          (ok u0)))
+    (ok u0)))
+
+(define-read-only (is-student-present (student-id uint) (date uint))
+  (match (get-attendance student-id date)
+    record (get present record)
+    false))
+
+(define-public (mark-attendance (student-id uint) (date uint) (present bool) (notes (string-ascii 100)))
+  (let ((current-block stacks-block-height))
+    (begin
+      (asserts! (is-eq tx-sender (var-get admin)) ERR_UNAUTHORIZED)
+      (asserts! (is-some (get-student student-id)) ERR_STUDENT_NOT_FOUND)
+      (asserts! (> date u0) ERR_INVALID_DATE)
+      (asserts! (is-none (get-attendance student-id date)) ERR_ATTENDANCE_EXISTS)
+      
+      (map-set attendance-records
+        { student-id: student-id, date: date }
+        { present: present, recorded-block: current-block, notes: notes })
+      
+      (let ((current-stats (default-to 
+                            { total-days: u0, present-days: u0, last-updated: u0 }
+                            (get-attendance-stats student-id))))
+        (map-set attendance-stats
+          { student-id: student-id }
+          { 
+            total-days: (+ (get total-days current-stats) u1),
+            present-days: (+ (get present-days current-stats) (if present u1 u0)),
+            last-updated: current-block
+          }))
+      (ok true))))
+
+(define-public (update-attendance (student-id uint) (date uint) (present bool) (notes (string-ascii 100)))
+  (let ((current-block stacks-block-height)
+        (old-record (unwrap! (get-attendance student-id date) ERR_ATTENDANCE_NOT_FOUND))
+        (old-present (get present old-record)))
+    (begin
+      (asserts! (is-eq tx-sender (var-get admin)) ERR_UNAUTHORIZED)
+      
+      (map-set attendance-records
+        { student-id: student-id, date: date }
+        { present: present, recorded-block: current-block, notes: notes })
+      
+      (let ((current-stats (unwrap! (get-attendance-stats student-id) ERR_STUDENT_NOT_FOUND)))
+        (map-set attendance-stats
+          { student-id: student-id }
+          (merge current-stats
+            { 
+              present-days: (+ (get present-days current-stats) 
+                              (if present u1 u0) 
+                              (if old-present (- u0 u1) u0)),
+              last-updated: current-block
+            })))
+      (ok true))))
