@@ -9,6 +9,11 @@ requirements = []
 path = 'contracts/Blockchain-Based-School-ID-System.clar'
 clarity_version = 3
 epoch = 3.1
+
+[contracts.student-achievements]
+path = 'contracts/student-achievements.clar'
+clarity_version = 3
+epoch = 3.1
 [repl.analysis]
 passes = ['check_checker']
 
