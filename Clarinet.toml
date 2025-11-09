@@ -19,6 +19,10 @@ epoch = 3.1
 path = 'contracts/student-credentials.clar'
 clarity_version = 3
 epoch = 3.1
+[contracts.credential-authorization]
+path = 'contracts/credential-authorization.clar'
+clarity_version = 3
+epoch = 3.1
 [repl.analysis]
 passes = ['check_checker']
 
